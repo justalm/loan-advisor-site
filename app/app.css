@@ -56,7 +56,7 @@ a.card, button.card { text-decoration: none; color: inherit; border: 0; text-ali
 /* Ключ — значение */
 .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .kv .k { color: var(--muted); }
-.kv .v { text-align: right; font-variant-numeric: tabular-nums; }
+.kv .v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kv.bold .k, .kv.bold .v { color: var(--text); font-weight: 600; }
 .hl { background: var(--soft); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .hl .line { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
@@ -80,6 +80,7 @@ a.card, button.card { text-decoration: none; color: inherit; border: 0; text-ali
 .seg { display: flex; background: var(--soft); border-radius: 14px; padding: 3px; gap: 3px; }
 .seg button { flex: 1; border: 0; background: transparent; font: inherit; font-size: 15px; color: var(--text); border-radius: 11px;
   min-height: 42px; cursor: pointer; padding: 4px 6px; }
+.seg.many button { font-size: 14px; padding: 4px 2px; white-space: nowrap; }
 .seg button.on { background: #fff; color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; cursor: pointer; }
 .check input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; flex: none; }
@@ -105,7 +106,7 @@ a.card, button.card { text-decoration: none; color: inherit; border: 0; text-ali
 .loan .name { font-weight: 600; }
 .loan .subtitle { font-size: 13px; color: var(--muted); }
 .loan .overdue { font-size: 12px; font-weight: 600; color: var(--danger); }
-.penalty-link { background: var(--warn-bg); color: var(--warn-text); border-radius: 16px; padding: 0 16px; min-height: 44px; display: flex;
+.penalty-link { text-decoration: none; background: var(--warn-bg); color: var(--warn-text); border-radius: 16px; padding: 0 16px; min-height: 44px; display: flex;
   align-items: center; font-size: 14px; font-weight: 600; margin-top: -6px; }
 .reorder { background: var(--card); border-radius: 22px; padding: 6px 14px; display: flex; align-items: center; gap: 8px; }
 .reorder .name { flex: 1; font-weight: 600; }
@@ -132,6 +133,14 @@ table.grid .r { text-align: right; padding-right: 0; }
 .prepay-row .del { border: 0; background: none; color: var(--danger); font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; cursor: pointer; }
 .nav-card { background: var(--tint); border-radius: 22px; padding: 16px; display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
 .nav-card .main { flex: 1; }
+
+/* Карточка кредита */
+.nav-card.white { background: var(--card); padding: 14px; gap: 12px; }
+a.btn-link { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+table.sched { font-size: 12px; }
+table.sched td, table.sched th { white-space: nowrap; }
+.warn-text { color: var(--warn-text); }
+.tight-stack { gap: 8px; }
 
 /* Таблица сумм */
 .terms { display: flex; flex-direction: column; gap: 2px; }

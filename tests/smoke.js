@@ -45,6 +45,47 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FAIL ') + msg); if (!
   await p.click('#make-main');
   ok((await p.textContent('body')).includes('Это основной план'), 'основной план отмечен');
 
+  // Карточка кредита (экран 5): график, досрочка (как testPrepayEffect в iPhone: 500 000 ₸ 05.01.2027).
+  const base23 = base.replace('2026-12-17', '2026-11-23');
+  await p.goto(base23 + '#/loan/new');
+  await p.fill('#f-name', 'Проверка'); await p.fill('#f-amount', '6000000'); await p.fill('#f-term', '60'); await p.fill('#f-rate', '20');
+  await p.click('#toggle-extra');
+  await p.fill('#f-next', '2026-12-05'); await p.fill('#f-last', '2030-11-05'); await p.fill('#f-balance', '5000000');
+  await p.click('#save'); await p.waitForTimeout(200);
+  await p.locator('a.loan', { hasText: 'Проверка' }).click(); await p.waitForTimeout(200);
+  ok((await p.textContent('body')).includes('Долг погашается 05.11.2030'), 'карточка: дата погашения');
+  ok((await p.locator('table.sched tbody tr').count()) === 4, 'карточка: первые 3 строки графика и «…»');
+  await p.click('#show-all');
+  ok((await p.locator('table.sched tbody tr').count()) === 48, 'карточка: весь график 48 платежей');
+  await p.fill('#p-amount', '500000'); await p.fill('#p-date', '2027-01-05');
+  let out = await p.textContent('#prepay-out');
+  ok(out.includes('на 6 мес. короче, до 05.05.2030') && out.replace(/\s/g, '').includes('519503'), 'досрочка, срок: ' + out.slice(0, 80));
+  await p.click('[data-seg="mode"][data-val="payment"]');
+  out = await p.textContent('#prepay-out');
+  ok(out.replace(/\s/g, '').includes('136502₸') && out.replace(/\s/g, '').includes('219880'), 'досрочка, платёж: ' + out.slice(0, 80));
+  await p.click('#show-new');
+  ok((await p.locator('#prepay-out table.sched tbody tr').count()) === 13, 'новый график показан');
+
+  // Пени (экран 5б): пример P2a/P2b из контрольных примеров.
+  await p.goto(base);
+  await p.locator('a.loan', { hasText: 'Потребительский' }).click(); await p.waitForTimeout(200);
+  await p.click('a[href^="#/penalty/"]'); await p.waitForTimeout(200);
+  await p.fill('#pn-date', '2026-12-25'); await p.fill('#pn-amount', '84903,15'); await p.fill('#pn-sum', '2 000 000'); await p.fill('#pn-issue', '2026-11-25');
+  const pen = (await p.textContent('#pen-results')).replace(/\s/g, '');
+  ok(pen.includes('12735₸') && pen.includes('к24.01.2027'), 'пени за 30 дней = 12 735 ₸ (P2a)');
+  ok(pen.includes('60дней(2платежа)37782₸'), 'пени за 60 дней = 37 782 ₸ (P2b)');
+
+  // Повышенная ставка «при условии» и разделы «Ещё».
+  await p.goto(base + '#/loan/new');
+  await p.fill('#f-amount', '1000000'); await p.fill('#f-term', '24'); await p.fill('#f-rate', '18');
+  await p.click('#toggle-extra'); await p.click('[data-seg="raisedBy"][data-val="true"]');
+  await p.fill('#f-raised', '25'); await p.fill('#f-delay', '30'); await p.fill('#f-cond', 'увольнение');
+  await p.click('#save'); await p.waitForTimeout(200);
+  await p.locator('a.loan').last().click(); await p.waitForTimeout(200);
+  ok((await p.textContent('body')).includes('Если «увольнение» наступит сегодня'), 'карточка: блок «при условии»');
+  await p.goto(base + '#/more/norms');
+  ok((await p.textContent('body')).includes('Предельная ГЭСВ'), 'нормы РК открываются');
+
   // Повреждённые данные не затираются.
   await p.evaluate(() => localStorage.setItem('loan-advisor-web-v1', '{битые'));
   await p.goto(base + '#/budget'); await p.reload();
