@@ -1,7 +1,7 @@
 // Проверка расчётного модуля веб-версии по общему файлу контрольных примеров loan-advisor-spec concept/v1-test-cases.json.
 // Запуск: node tests/run-cases.js путь/к/v1-test-cases.json
 // Деньги сравниваются точно как десятичные числа; допуск — только где в примере есть tolerance (ГЭСВ).
-// Операции кредитной карты, пеней и двух графиков в веб-версию пока не входят (LA-42) — пропускаются с пометкой.
+// Два графика (ежемесячный + ежегодный, twoPart) скрыты и в iPhone (решение PO 24.11) — пропускаются с пометкой.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +12,7 @@ const { D, Day } = C;
 const file = process.argv[2];
 if (!file) { console.error('Укажите путь к v1-test-cases.json'); process.exit(2); }
 const root = JSON.parse(fs.readFileSync(file, 'utf8'));
-const SKIP = new Set(['cardPayoff', 'cardKdn', 'graceRetro', 'penalty', 'twoPart']);
+const SKIP = new Set(['twoPart']);
 
 const num = (v, k) => { const x = C.parseDec(v); if (x === null) throw new Error('не число: ' + k); return x; };
 const optNum = (v, k) => (v === undefined || v === null ? null : num(v, k));
@@ -80,6 +80,16 @@ function run(c) {
       const p = planInput(i);
       const r = C.planner(p.loans, () => p.extras, p.strategy);
       return { months: r.months, overpay: s(r.overpay), closed: r.closed };
+    }
+    case 'cardPayoff': { const r = C.cardPayoff(num(i.debt), num(i.rate), num(i.payment)); return { months: r.months, interest: s(r.interest), lastPayment: s(r.lastPayment) }; }
+    case 'cardKdn': return { payment: s(C.cardKdn(num(i.debt))) };
+    case 'graceRetro':
+      return { interest: s(C.graceRetro(num(i.debt), num(i.rate), day(i.start), day(i.end), (i.payments || []).map((p) => ({ date: day(p.date), amount: num(p.amount) })))) };
+    case 'penalty': {
+      const missed = C.missedPayments(day(i.firstDue), (i.payments || []).map((x) => num(x)), day(i.payDate));
+      const stop = !('stopDays' in i) ? 90 : i.stopDays; // ключа нет — 90 (как в эталоне), null — без остановки
+      const r = C.penalty(missed, day(i.payDate), num(i.amount), day(i.issueDate), stop, optNum(i.userRate));
+      return r === null ? null : { total: s(r.total), raw: s(r.raw), limit: s(r.limit), lastDay: r.lastDay.toString(), stopped: r.stopped, payments: r.payments };
     }
     case 'rateByPayment': return { rate: s(C.rateByPayment(num(i.amount), num(i.payment), i.months, i.type)) };
     case 'monthsBetween': return { months: C.monthsBetween(day(i.nextPayment), day(i.lastPayment)) };

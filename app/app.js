@@ -1,4 +1,5 @@
-// Веб-версия «Кредитного помощника» (LA-41): мои кредиты, бюджет, план погашения, новый кредит.
+// Веб-версия «Кредитного помощника» (LA-41, LA-42): мои кредиты, карточка кредита с графиком и досрочкой, пени, бюджет,
+// план погашения, новый кредит, «О расчётах» и нормы РК.
 // Экраны и тексты — как в приложении iPhone (loan-advisor-ios), расчёты — calc.js (перенос модуля iPhone).
 // Данные хранятся только в этом браузере (localStorage), в сеть ничего не уходит.
 (function () {
@@ -53,6 +54,7 @@
     plan: '<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/>',
     plus: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>',
     more: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
+    alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.2" r=".6"/>',
   };
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
   const KINDS = [
@@ -112,7 +114,8 @@
     return { amount: money(l.amount), months: l.months, type: l.repayment === 'diff' ? 'diff' : 'annuity',
       rate: rate == null ? null : rate.div(100), payment: money(l.payment), issueDate: day(l.issueDate), nextPayment: day(l.nextPayment),
       lastPayment: day(l.lastPayment), balance: money(l.balance), asOf: day(l.asOf), monthlyExtra: extra, missedPayment: day(l.missedPayment),
-      rate2: r2 == null ? null : r2.div(100), rate2From: r2 == null ? null : day(l.raisedFrom) };
+      // Повышенная ставка «при условии» в график не входит: план — по обычной ставке (п. 6.4).
+      rate2: r2 == null || l.raisedByCondition ? null : r2.div(100), rate2From: r2 == null || l.raisedByCondition ? null : day(l.raisedFrom) };
   }
   function summaryOf(l, t) { return C.loanPlan(loanInput(l), t || today()).summary; }
 
@@ -220,7 +223,7 @@
     const mode = o.mode ? ` inputmode="${o.mode}"` : '';
     return `<label class="field"><span>${esc(title)}</span><input id="${esc(id)}" name="${esc(id)}" type="${type}"${mode} value="${esc(value)}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ''}${o.disabled ? ' disabled' : ''} autocomplete="off"${type === 'text' && o.mode ? ' enterkeyhint="done"' : ''}>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>`;
   }
-  const seg = (name, options, value) => `<div class="seg" role="group">${options.map(([v, l]) => `<button type="button" data-seg="${name}" data-val="${esc(v)}" class="${String(v) === String(value) ? 'on' : ''}" aria-pressed="${String(v) === String(value)}">${esc(l)}</button>`).join('')}</div>`;
+  const seg = (name, options, value) => `<div class="seg${options.length > 4 ? ' many' : ''}" role="group">${options.map(([v, l]) => `<button type="button" data-seg="${name}" data-val="${esc(v)}" class="${String(v) === String(value) ? 'on' : ''}" aria-pressed="${String(v) === String(value)}">${esc(l)}</button>`).join('')}</div>`;
   const select = (id, title, options, value) => `<label class="field"><span>${esc(title)}</span><select id="${esc(id)}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
   const check = (id, title, on) => `<label class="check"><input type="checkbox" id="${esc(id)}"${on ? ' checked' : ''}><span>${esc(title)}</span></label>`;
   const errorsBox = (errs) => (errs && errs.length ? `<div class="errors">${errs.map((e) => `<p>${esc(e)}</p>`).join('')}</div>` : '');
@@ -254,10 +257,12 @@
     let s, tab;
     switch (parts[0]) {
       case 'loan': s = loanFormScreen(parts[1] === 'new' ? null : parts[1]); tab = '#/loans'; break;
+      case 'card': s = loanCardScreen(decodeURIComponent(parts[1] || '')); tab = '#/loans'; break;
+      case 'penalty': s = penaltyScreen(decodeURIComponent(parts[1] || '')); tab = '#/loans'; break;
       case 'budget': s = budgetScreen(); tab = '#/loans'; break;
       case 'plan': s = parts[1] === 'prepay' ? prepayScreen() : planScreen(); tab = '#/plan'; break;
       case 'new': s = newLoanScreen(); tab = '#/new'; break;
-      case 'more': s = moreScreen(); tab = '#/more'; break;
+      case 'more': s = parts[1] === 'about' ? aboutScreen() : parts[1] === 'norms' ? normsScreen() : moreScreen(); tab = '#/more'; break;
       default: s = loansScreen(); tab = '#/loans';
     }
     show(s, tab);
@@ -402,7 +407,9 @@
         if (loan.missedPayment) inner += `<div class="overdue">Просрочка ${Math.max(t.minus(Day.iso(loan.missedPayment)), 0)} дн.</div>`;
       }
     }
-    return `<a class="loan" href="#/loan/${encodeURIComponent(loan.id)}">${inner}</a>`;
+    const id = encodeURIComponent(loan.id);
+    return `<a class="loan" href="#/${s ? 'card' : 'loan'}/${id}">${inner}</a>`
+      + (loan.missedPayment ? `<a class="penalty-link between" href="#/penalty/${id}"><span>Сколько может набежать пени</span><span>›</span></a>` : '');
   }
   function reorderRow(loan, idx, count) {
     return `<div class="reorder"><div class="tile t40">${svg(kindOf(loan.kind).icon)}</div><span class="name">${esc(loan.name)}</span>
@@ -415,13 +422,16 @@
     const m = (x) => (x == null ? '' : Fmt.input(new D(x)));
     if (!loan) {
       return { kind: 'auto', name: '', amount: '', term: '', byPayment: false, rate: '', payment: '', repayment: 'annuity', issueDate: '', nextDate: '',
-        lastDate: '', byMonthsLeft: false, monthsLeft: '', balance: '', insurance: '', fee: '', raisedRate: '', raisedFrom: '', overdue: false,
+        lastDate: '', byMonthsLeft: false, monthsLeft: '', balance: '', insurance: '', fee: '', raisedRate: '', raisedFrom: '', raisedByCondition: false,
+        raisedDelay: '', condition: '', overdue: false,
         missedDate: '', overdueSum: '' };
     }
     return { kind: kindOf(loan.kind).code, name: loan.name, amount: m(loan.amount), term: String(loan.months), byPayment: loan.ratePercent == null,
       rate: m(loan.ratePercent), payment: m(loan.payment), repayment: loan.repayment === 'diff' ? 'diff' : 'annuity', issueDate: loan.issueDate || '',
       nextDate: loan.nextPayment || '', lastDate: loan.lastPayment || '', byMonthsLeft: false, monthsLeft: '', balance: m(loan.balance),
       insurance: m(loan.insurance), fee: m(loan.fee), raisedRate: m(loan.raisedRatePercent), raisedFrom: loan.raisedFrom || '',
+      raisedByCondition: !!loan.raisedByCondition, raisedDelay: loan.raisedDelayDays == null ? '' : String(loan.raisedDelayDays),
+      condition: loan.raisedCondition || '',
       overdue: !!loan.missedPayment, missedDate: loan.missedPayment || '', overdueSum: m(loan.overdueSum) };
   }
 
@@ -474,11 +484,15 @@
       } else last = date(d.lastDate, 'Последний платёж');
       if (next && last && last.lt(next)) e.push('Последний платёж раньше ближайшего.');
       const balance = mon(d.balance, 'Текущий остаток'), insurance = mon(d.insurance, 'Страховка в мес.'), fee = mon(d.fee, 'Комиссия в мес.');
-      let raised = null, raisedFrom = null;
+      let raised = null, raisedFrom = null, raisedDelay = null;
       if (String(d.raisedRate).trim()) {
         raised = Fmt.parse(d.raisedRate);
         if (raised == null || raised.lt(0) || raised.gt(500)) { raised = null; e.push('Повышенная ставка — от 0 до 500%.'); }
-        if (!d.raisedFrom) e.push('Укажите, с какой даты действует повышенная ставка.'); else raisedFrom = date(d.raisedFrom, 'Действует с');
+        if (d.raisedByCondition) {
+          raisedDelay = parseInt10(d.raisedDelay);
+          if (raisedDelay == null) e.push('«Через дней после события» — целое число.');
+        } else if (!d.raisedFrom) e.push('Укажите, с какой даты действует повышенная ставка.');
+        else raisedFrom = date(d.raisedFrom, 'Действует с');
       }
       let missed = null, overdueSum = null;
       if (d.overdue) {
@@ -493,8 +507,12 @@
         ratePercent: ds(ratePercent), payment: ds(payment), repayment: d.repayment, issueDate: issue ? issue.toString() : null,
         nextPayment: next ? next.toString() : null, lastPayment: last ? last.toString() : null, balance: ds(balance), asOf: t.toString(),
         insurance: ds(insurance), fee: ds(fee), raisedRatePercent: ds(raised), raisedFrom: raised && raisedFrom ? raisedFrom.toString() : null,
+        raisedByCondition: raised == null ? null : d.raisedByCondition, raisedDelayDays: raised == null ? null : raisedDelay,
+        raisedCondition: raised == null || !d.raisedByCondition || !d.condition.trim() ? null : d.condition.trim(),
         missedPayment: missed ? missed.toString() : null, overdueSum: ds(overdueSum),
       };
+      // Залог задаётся на экране пени; в форме его нет — сохраняем, пока вид кредита тот же.
+      if (editing && editing.kind === loan.kind && editing.pledge) loan.pledge = editing.pledge;
       // День ввода при правке (как в iPhone): не сдвигаем, если остаток или сумма, срок и даты не менялись.
       if (editing && !Day.iso(editing.asOf).gt(t)) {
         const same = (a, b) => (a == null && b == null) || (a != null && b != null && new D(a).eq(new D(b)));
@@ -580,9 +598,16 @@
           ${field('f-balance', 'Текущий остаток, ₸ (если знаете точно)', d.balance, { mode: numMode, placeholder: '—' })}
           <div class="pair">${field('f-ins', 'Страховка в мес., ₸', d.insurance, { mode: numMode, placeholder: '—' })}${field('f-fee', 'Комиссия в мес., ₸', d.fee, { mode: numMode, placeholder: '—' })}</div>
           <p class="sub">Повышенная ставка (если есть)</p>
-          <div class="pair">${field('f-raised', 'Повышенная ставка, %', d.raisedRate, { mode: decMode, placeholder: '—' })}${field('f-raised-from', 'Действует с', d.raisedFrom, { type: 'date' })}</div>
+          ${seg('raisedBy', [['false', 'С даты'], ['true', 'При условии']], String(d.raisedByCondition))}
+          <div class="pair">${field('f-raised', 'Повышенная ставка, %', d.raisedRate, { mode: decMode, placeholder: '—' })}${d.raisedByCondition
+            ? field('f-delay', 'Через дней после события', d.raisedDelay, { mode: numMode })
+            : field('f-raised-from', 'Действует с', d.raisedFrom, { type: 'date' })}</div>
+          ${d.raisedByCondition ? field('f-cond', 'Условие', d.condition, { placeholder: 'Например, увольнение из компании',
+            hint: 'План считаем по обычной ставке. В карточке покажем, что будет, если условие наступит.' }) : ''}
           ${check('f-overdue', 'Есть просрочка', d.overdue)}
-          ${d.overdue ? `<div class="pair">${field('f-missed', 'Дата пропущенного платежа', d.missedDate, { type: 'date' })}${field('f-osum', 'Сумма просрочки, ₸', d.overdueSum, { mode: numMode, placeholder: 'платёж' })}</div><div id="overdue-days"></div>` : ''}
+          ${d.overdue ? `<div class="pair">${field('f-missed', 'Дата пропущенного платежа', d.missedDate, { type: 'date' })}${field('f-osum', 'Сумма просрочки, ₸', d.overdueSum, { mode: numMode, placeholder: 'платёж' })}</div><div class="between"><div id="overdue-days"></div>${editing
+            ? `<a class="link" href="#/penalty/${encodeURIComponent(editing.id)}">Сколько может набежать пени</a>`
+            : cap('Пени можно посчитать после сохранения.')}</div>` : ''}
         </div>`;
       return `${top(editing ? 'Кредит' : 'Заполнить вручную', { back: true })}${main}${extra}<div id="errors">${errorsBox(errors)}</div>
         <button class="primary" id="save">Сохранить</button>${editing ? '<button class="danger-btn" id="delete">Удалить кредит</button>' : ''}
@@ -596,7 +621,7 @@
     }
     const map = { 'f-name': 'name', 'f-amount': 'amount', 'f-term': 'term', 'f-payment': 'payment', 'f-rate': 'rate', 'f-issue': 'issueDate', 'f-next': 'nextDate',
       'f-left': 'monthsLeft', 'f-last': 'lastDate', 'f-balance': 'balance', 'f-ins': 'insurance', 'f-fee': 'fee', 'f-raised': 'raisedRate',
-      'f-raised-from': 'raisedFrom', 'f-missed': 'missedDate', 'f-osum': 'overdueSum' };
+      'f-raised-from': 'raisedFrom', 'f-delay': 'raisedDelay', 'f-cond': 'condition', 'f-missed': 'missedDate', 'f-osum': 'overdueSum' };
     const s = {
       html: body(), backTo: '#/loans',
       bind(el) {
@@ -604,7 +629,9 @@
         Object.keys(map).forEach((fid) => { const inp = $('#' + fid, el); if (inp) inp.addEventListener('input', () => { d[map[fid]] = inp.value; update(el); }); });
         $('#f-kind', el).addEventListener('change', (ev) => { d.kind = ev.target.value; rerender(); });
         $$('[data-seg]', el).forEach((b) => b.addEventListener('click', () => {
-          if (b.dataset.seg === 'byPayment') d.byPayment = b.dataset.val === 'true'; else d.repayment = b.dataset.val;
+          if (b.dataset.seg === 'byPayment') d.byPayment = b.dataset.val === 'true';
+          else if (b.dataset.seg === 'raisedBy') d.raisedByCondition = b.dataset.val === 'true';
+          else d.repayment = b.dataset.val;
           rerender();
         }));
         $('#toggle-extra', el).addEventListener('click', () => { expanded = !expanded; rerender(); });
@@ -616,7 +643,7 @@
           const i = data.loans.findIndex((l) => l.id === b.loan.id);
           if (i >= 0) data.loans[i] = b.loan; else data.loans.push(b.loan);
           if (!persist()) { errors = ['Не удалось сохранить: браузер не даёт записать данные (например, приватный режим).']; $('#errors', el).innerHTML = errorsBox(errors); return; }
-          go('#/loans');
+          if (editing) back('#/card/' + encodeURIComponent(editing.id)); else go('#/loans');
         });
         const del = $('#delete', el);
         if (del) del.addEventListener('click', () => {
@@ -1043,10 +1070,10 @@
             ? '<ol class="steps"><li>Откройте эту страницу в Safari.</li><li>Нажмите «Поделиться» (квадрат со стрелкой).</li><li>Выберите «На экран «Домой»» и «Добавить».</li></ol>'
             : '<ol class="steps"><li>Откройте эту страницу в Chrome.</li><li>Нажмите меню ⋮ справа вверху.</li><li>Выберите «Добавить на главный экран» или «Установить приложение».</li></ol>'}
           ${cap('Значок появится рядом с другими приложениями, страница откроется на весь экран.')}</div>
-        <div class="card"><div class="section">О расчётах</div>
-          ${cap('Расчёты ориентировочные, не решение банка. Приложение не выдаёт кредиты, не знает тарифов банков и не оценивает вероятность одобрения.')}
-          ${cap('Предел платежа — меньшее из свободных денег в бюджете и 50% официального дохода минус текущие платежи (норма Нацбанка). Беззалоговый заём — не больше 2 200 МРП (МРП 2026 — 4 325 ₸) и не дольше 5 лет.')}
-          ${cap('Это пробная веб-версия для знакомства. Кредитная карта, досрочка по одному кредиту и пени будут в следующей версии.')}</div>
+        <div class="card tight">
+          <a class="list-item" href="#/budget"><span>Бюджет</span><span class="chev">›</span></a>
+          <a class="list-item" href="#/more/about"><span class="grow">О расчётах: формулы простыми словами</span><span class="chev">›</span></a>
+          <a class="list-item" href="#/more/norms"><span>Нормы РК и источники</span><span class="chev">›</span></a></div>
         <div class="card"><div class="section">Данные</div>
           ${cap('Хранятся только в этом браузере на этом телефоне и никуда не отправляются. Если очистить данные браузера, они удалятся.')}
           ${cap('На iPhone Safari может сам стереть данные сайта, если им долго не пользоваться. Добавьте страницу на главный экран — так надёжнее.', 'warn')}
@@ -1054,7 +1081,7 @@
           <a class="list-item" href="../privacy/"><span>Политика конфиденциальности</span><span class="chev">›</span></a>
           <a class="list-item" href="../"><span>Поддержка</span><span class="chev">›</span></a>
           <button class="danger-btn left" id="wipe">Удалить все данные</button></div>
-        ${footnote('Кредитный помощник · веб-версия 1.0')}`,
+        ${footnote('Кредитный помощник · веб-версия 1.1')}`,
       bind(el) {
         $('#example', el).addEventListener('click', () => {
           if (data.loans.length && !window.confirm('Заменить ваши кредиты, бюджет и план примером? Ваши данные будут стёрты.')) return;
@@ -1066,6 +1093,268 @@
           data = emptyData(); storageOk = true; newLoanState = null; go('#/loans');
         });
       },
+    };
+  }
+
+  // ---------- Экран 5. Карточка введённого кредита ----------
+  // Итог, переплата, повышенная ставка, график платежей, «Если пропущу платёж», разовая досрочка (как LoanCardView в iPhone).
+  const metric = (l, v, accent) => `<div class="metric"><div class="l">${esc(l)}</div><div class="v${accent ? ' accent' : ''}">${esc(v)}</div></div>`;
+  function scheduleTable(rows, more) {
+    const tr = rows.map((r) => `<tr><td>${Fmt.date(r.date)}</td><td class="r">${esc(Fmt.number(r.payment.plus(r.extra)))}</td><td class="r">${esc(Fmt.number(r.interest))}</td><td class="r">${esc(Fmt.number(r.principal.plus(r.extra)))}</td><td class="r">${esc(Fmt.number(r.balance))}</td></tr>`).join('');
+    return `<table class="grid sched"><thead><tr><th>Дата</th><th class="r">Платёж</th><th class="r">Проценты</th><th class="r">Осн. долг</th><th class="r">Остаток</th></tr></thead>
+      <tbody>${tr}${more ? '<tr><td>…</td><td></td><td></td><td></td><td></td></tr>' : ''}</tbody></table>`;
+  }
+  const notFound = (title) => ({ html: `${top(title, { back: true })}<div class="card">${cap('Кредит не найден.')}</div>`, backTo: '#/loans' });
+
+  function loanCardScreen(id) {
+    const loan = data.loans.find((l) => l.id === id);
+    if (!loan) return notFound('Кредит');
+    const t = today(), inp = loanInput(loan), eid = encodeURIComponent(loan.id);
+    let plan = null;
+    try { plan = C.loanPlan(inp, t); } catch (e) { plan = null; }
+    const st = { showAll: false, raisedView: false, amount: '', date: '', mode: 'term', showNew: false };
+    const editBtn = `<a class="secondary btn-link" href="#/loan/${eid}">Изменить данные кредита</a>`;
+
+    function raisedBlock() {
+      const r2 = money(loan.raisedRatePercent);
+      if (r2 == null) return '';
+      const other = { ...inp };
+      let title, note;
+      const conditional = !!loan.raisedByCondition;
+      if (conditional) {
+        const from = plan.today.addDays(loan.raisedDelayDays || 0);
+        // Повышение наступило бы после последнего платежа — блок не показываем (п. 6.4).
+        if (plan.lastDate && from.gt(plan.lastDate)) return '';
+        other.rate2 = r2.div(100); other.rate2From = from;
+        title = `Если «${loan.raisedCondition || 'условие'}» наступит сегодня`;
+        note = `Ставка ${Fmt.percent(r2)} с ${Fmt.date(from)}. План считаем по обычной ставке.`;
+      } else {
+        other.rate2 = null; other.rate2From = null;
+        title = `Повышенная ставка ${Fmt.percent(r2)}`;
+        const rf = day(loan.raisedFrom);
+        note = rf ? `Действует с ${Fmt.date(rf)}, уже учтена в графике.` : '';
+      }
+      let alt;
+      try { alt = C.loanPlan(other, t); } catch (e) { return ''; }
+      const raised = conditional ? alt : plan, normal = conditional ? plan : alt;
+      const diff = raised.summary.overpayLeft.minus(normal.summary.overpayLeft);
+      const fromDay = other.rate2From || day(loan.raisedFrom);
+      const after = fromDay ? raised.rows.find((r) => r.date.gt(raised.today) && r.date.ge(fromDay)) : null;
+      const shown = st.raisedView ? raised : normal;
+      return `<div class="card">
+        <div class="section">${esc(title)}</div>${note ? cap(note) : ''}
+        ${seg('raisedView', [['false', 'Обычная'], ['true', 'Повышенная']], String(st.raisedView))}
+        ${kv('Переплата с сегодня', Fmt.money(shown.summary.overpayLeft))}
+        ${st.raisedView && after ? kv('Платёж после повышения', Fmt.money(after.payment)) : ''}
+        ${kv('Разница переплаты', '+' + Fmt.money(diff))}</div>`;
+    }
+
+    function prepayResult() {
+      if (!String(st.amount).trim() || !String(st.date).trim()) return null;
+      const amount = Fmt.parse(st.amount);
+      if (!amount || !amount.gt(0)) return { error: 'Сумма — число больше нуля.' };
+      const date = Day.iso(st.date);
+      if (!date) return { error: 'Укажите дату.' };
+      if (!date.gt(t) || !date.gt(plan.today)) return { error: 'Дата должна быть позже сегодняшней.' };
+      if (plan.lastDate && date.gt(plan.lastDate)) return { error: 'Дата позже последнего платежа.' };
+      try { return { e: C.prepayEffect(inp, t, amount, date, st.mode) }; } catch (err) { return { error: 'Не получилось посчитать для этой даты.' }; }
+    }
+    function prepayOut() {
+      const res = prepayResult();
+      if (!res) return cap('Введите сумму и дату — покажем экономию.');
+      if (res.error) return cap(res.error, 'danger');
+      const e = res.e, old = plan.summary.payment;
+      let left;
+      if (st.mode === 'term') {
+        left = metric('Срок', e.monthsShorter > 0 ? `на ${e.monthsShorter} мес. короче` + (e.newLastDate ? `, до ${Fmt.date(e.newLastDate)}` : '') : 'без изменений');
+      } else {
+        const p = e.newPayment;
+        left = metric('Новый платёж', !p ? '—' : old && old.gt(p) ? `${Fmt.money(p)} (−${Fmt.money(old.minus(p))})` : Fmt.money(p));
+      }
+      return `<div class="metrics">${left}${metric('Экономия на процентах', '≈ ' + Fmt.money(e.interestSaved), true)}</div>
+        <button class="link" id="show-new">${st.showNew ? 'Скрыть новый график' : 'Показать новый график'}</button>
+        ${st.showNew ? scheduleTable(e.rows.slice(0, 12), e.rows.length > 12) : ''}`;
+    }
+
+    function body() {
+      if (!plan) {
+        return `${top(loan.name, { back: true })}${warnBox('Не получилось посчитать', 'Проверьте данные кредита: сумму, срок, ставку или платёж и даты.')}
+          ${editBtn}${footnote('Расчёт ориентировочный, не решение банка')}`;
+      }
+      const s = plan.summary, approx = s.balanceEstimated ? '≈ ' : '';
+      const head = `<div class="card tint">
+        <div class="metrics">${metric('Остаток', approx + Fmt.money(s.balance))}${metric('Платёж', s.payment ? Fmt.money(s.payment) : '—')}</div>
+        <div class="metrics">${metric('Осталось платежей', String(s.monthsLeft))}${metric('ГЭСВ (оценочно)', plan.apr ? Fmt.percent(plan.apr) : '—')}</div>
+        <div class="divider"></div>
+        <div class="semi small-text">${plan.lastDate && s.monthsLeft > 0 ? `Долг погашается ${Fmt.date(plan.lastDate)}` : 'Кредит погашен по графику'}</div>
+        ${s.balanceEstimated ? cap('Остаток посчитан по графику. Сверьте с банком.') : ''}
+        ${s.rateFromPayment ? cap(`Ставка посчитана по вашему платежу: ≈ ${Fmt.percent(s.rate.times(100), 2)}.`) : ''}
+        ${loan.missedPayment ? cap('Есть просрочка: остаток не уменьшается. Неустойка в графике не учтена.', 'danger') : ''}</div>`;
+      const over = `<div class="card tight"><div class="section">Переплата</div>
+        ${plan.overpayTotal ? kv('С начала кредита', (plan.overpayTotalApprox ? '≈ ' : '') + Fmt.money(plan.overpayTotal))
+          : kv('С начала кредита', '—') + `<a class="link" href="#/loan/${eid}">Укажите сумму и дату выдачи</a>` + cap('Тогда покажем переплату с начала кредита.')}
+        ${kv('С сегодняшнего дня до конца', approx + Fmt.money(s.overpayLeft))}${cap('Проценты, страховка и комиссия.')}</div>`;
+      const rows = plan.rows.filter((r) => r.date.gt(plan.today));
+      const sched = `<div class="card"><div class="section">График платежей</div>
+        ${!rows.length ? cap('Платежей больше нет.') : scheduleTable(st.showAll ? rows : rows.slice(0, 3), !st.showAll && rows.length > 3)
+          + (rows.length > 3 ? `<button class="link" id="show-all">${st.showAll ? 'Свернуть график' : `Показать весь график (${rows.length} платежей)`}</button>` : '')}</div>`;
+      const pen = `<a class="nav-card white" href="#/penalty/${eid}"><div class="tile t40">${svg('alert')}</div>
+        <div class="main"><div class="semi">Если пропущу платёж</div><div class="caption">Сколько может набежать пени</div></div><span class="chev">›</span></a>`;
+      const firstDate = rows.length ? Fmt.date(rows[0].date) : '';
+      const prepay = s.monthsLeft > 0 ? `<div class="card"><div class="section">Досрочное погашение</div>
+        <div class="pair">${field('p-amount', 'Сумма, ₸', st.amount, { mode: numMode, placeholder: '500 000' })}${field('p-date', 'Дата', st.date, { type: 'date' })}</div>
+        ${cap(`В дату платежа — вместе с обычным платежом; в другой день — проценты по дням.${firstDate ? ` Ближайший платёж — ${firstDate}.` : ''}`)}
+        ${seg('mode', [['term', 'Уменьшение срока'], ['payment', 'Уменьшение еж. платежа']], st.mode)}
+        <div id="prepay-out" class="stack tight-stack">${prepayOut()}</div>
+        ${cap('«Уменьшение еж. платежа» доступно, если банк его разрешает.')}</div>` : '';
+      return `${top(loan.name, { back: true })}${head}${over}${raisedBlock()}${sched}${pen}${prepay}${editBtn}${footnote('Расчёт ориентировочный, не решение банка')}`;
+    }
+    const scr = {
+      html: body(), backTo: '#/loans',
+      bind(el) {
+        const rerender = () => { const y = window.scrollY; el.innerHTML = body(); scr.bind(el); window.scrollTo(0, y); };
+        const bindOut = () => { const b = $('#show-new', el); if (b) b.addEventListener('click', () => { st.showNew = !st.showNew; $('#prepay-out', el).innerHTML = prepayOut(); bindOut(); }); };
+        const upd = () => { const o = $('#prepay-out', el); if (o) { o.innerHTML = prepayOut(); bindOut(); } };
+        const sa = $('#show-all', el); if (sa) sa.addEventListener('click', () => { st.showAll = !st.showAll; rerender(); });
+        $$('[data-seg]', el).forEach((b) => b.addEventListener('click', () => {
+          if (b.dataset.seg === 'raisedView') st.raisedView = b.dataset.val === 'true'; else st.mode = b.dataset.val;
+          rerender();
+        }));
+        const pa = $('#p-amount', el); if (pa) pa.addEventListener('input', () => { st.amount = pa.value; upd(); });
+        const pd = $('#p-date', el); if (pd) pd.addEventListener('input', () => { st.date = pd.value; upd(); });
+        bindOut();
+      },
+    };
+    return scr;
+  }
+
+  // ---------- Экран 5б. Если пропущу платёж: пени ----------
+  // Оценка по п. 19 формул (как PenaltyView в iPhone). Про закон на экране не пишем (решение PO 18.11).
+  const PEN_PLEDGES = [['none', 'Нет'], ['realty', 'Недвижимость'], ['registered', 'Авто или другое имущество с регистрацией'], ['money', 'Деньги']];
+  function penaltyScreen(id) {
+    const loan = data.loans.find((l) => l.id === id);
+    if (!loan) return notFound('Если пропущу платёж');
+    const t = today(), kind = loan.kind;
+    let summary = null;
+    try { summary = summaryOf(loan, t); } catch (e) { summary = null; }
+    const due0 = loan.missedPayment ? Day.iso(loan.missedPayment) : summary && summary.nextDate;
+    const pay0 = money(loan.overdueSum) || (summary && summary.payment);
+    const st = {
+      payIn: 30, missedDate: due0 ? due0.toString() : '', amount: pay0 ? Fmt.input(Fmt.rounded(pay0, 2)) : '', userRate: '',
+      issueSum: Fmt.input(money(loan.amount)), issueDate: loan.issueDate || '',
+      pledge: kind === 'mortgage' ? 'realty' : kind === 'auto' ? 'registered' : (PEN_PLEDGES.some((p) => p[0] === loan.pledge) ? loan.pledge : 'none'),
+    };
+    const asksPledge = ['property', 'mfo', 'pawn'].includes(kind), isMfo = kind === 'mfo' || kind === 'pawn';
+    // Срок остановки: 180 — ипотека или залог недвижимости; без остановки — МФО под залог имущества с регистрацией или денег; иначе 90 (п. 19.2.1).
+    const stopDays = () => (kind === 'mortgage' || (asksPledge && st.pledge === 'realty') ? 180 : isMfo && (st.pledge === 'registered' || st.pledge === 'money') ? null : 90);
+    const segDays = () => (stopDays() === 180 ? [7, 30, 60, 90, 180] : [7, 30, 60, 90, 120]);
+    const listDays = () => (stopDays() === 180 ? [7, 30, 60, 90, 180] : [7, 30, 60, 90]);
+
+    function parsed() {
+      const e = [];
+      const due = Day.iso(st.missedDate);
+      if (!due) e.push('Дата пропущенного платежа: укажите дату.');
+      const pay = Fmt.parse(st.amount);
+      if (!pay || !pay.gt(0)) e.push('Сумма просроченного платежа: больше 0.');
+      const sum = Fmt.parse(st.issueSum);
+      if (!sum || !sum.gt(0)) e.push('Сумма кредита при выдаче: больше 0.');
+      const issue = Day.iso(st.issueDate);
+      if (!issue) e.push('Дата выдачи: укажите дату (из договора).');
+      if (issue && due && issue.gt(due)) e.push('Дата выдачи: не позже даты платежа.');
+      let rate = null;
+      if (String(st.userRate).trim()) {
+        const r = Fmt.parse(st.userRate);
+        if (r && r.gte('0.01') && r.lte('0.5')) rate = r.div(100); else e.push('Ставка пени: от 0,01 до 0,5% в день.');
+      }
+      if (e.length) return { errors: e };
+      const base = due.gt(t) ? due : t;
+      return { input: { due, pay, sum, issue, rate, base, at: (days) => base.addDays(days) } };
+    }
+    const missed = (x, days) => C.missedPayments(x.due, Array(13).fill(x.pay), x.at(days));
+    function estimate(x, days) {
+      try { return C.penalty(missed(x, days), x.at(days), x.sum, x.issue, stopDays(), x.rate); } catch (e) { return null; }
+    }
+    function label(x, days) {
+      const n = missed(x, days).length;
+      return n > 1 ? `${days} дней (${n} ${n < 5 ? 'платежа' : 'платежей'})` : `${days} дней`;
+    }
+    function results() {
+      const p = parsed(), x = p.input;
+      if (!segDays().includes(st.payIn)) st.payIn = 30;
+      let head = '';
+      const main = x ? estimate(x, st.payIn) : null;
+      if (main) {
+        head = `<div class="card tint tight"><div class="label">Пени может набежать до</div><div class="big num">${esc(Fmt.money(main.total))}</div>
+          <div>к ${Fmt.date(x.at(st.payIn))}, если заплатить в этот день</div>
+          <p class="warn-text semi small-text m0">Это только пени. Проценты по договору за дни просрочки начисляются сверху.</p>
+          <div class="divider"></div>${kv('Больше этого быть не может', Fmt.money(main.limit))}
+          ${main.stopped ? cap(`После ${Fmt.date(main.lastDay)} новые пени и проценты не начисляются.`) : ''}</div>`;
+      } else if (p.errors) {
+        head = `<div class="card tint tight"><div class="semi">Заполните данные ниже</div>${p.errors.map((e) => cap(e, 'danger')).join('')}</div>`;
+      }
+      const when = `<div class="card"><div class="semi small-text">Когда планирую заплатить</div>
+        ${seg('payIn', segDays().map((dd) => [dd, `${dd} дн.`]), st.payIn)}
+        ${x ? cap(`Дата оплаты: ${Fmt.date(x.at(st.payIn))}` + (x.base.gt(x.due) ? ' (считаем от сегодня: платёж уже пропущен)' : '')) : ''}</div>`;
+      const list = x ? `<div class="card tight"><div class="section">Если заплатить через</div>
+        ${listDays().map((dd) => { const r = estimate(x, dd); return kv(label(x, dd), r ? Fmt.money(r.total) : '—'); }).join('')}</div>` : '';
+      return head + when + list;
+    }
+    function body() {
+      return `${top('Если пропущу платёж', { back: true })}<p class="label m0">${esc(loan.name)}</p>
+        <div id="pen-results" class="stack">${results()}</div>
+        <div class="card"><div class="section">Данные</div>
+          <div class="pair">${field('pn-date', 'Пропущенный платёж', st.missedDate, { type: 'date' })}${field('pn-amount', 'Сумма платежа, ₸', st.amount, { mode: decMode })}</div>
+          ${field('pn-rate', 'Ставка пени по договору, % в день', st.userRate, { mode: decMode, placeholder: 'если пусто — 0,5' })}
+          <div class="pair">${field('pn-sum', 'Сумма при выдаче, ₸', st.issueSum, { mode: numMode })}${field('pn-issue', 'Дата выдачи', st.issueDate, { type: 'date' })}</div>
+          ${asksPledge ? select('pn-pledge', 'Залог', PEN_PLEDGES, st.pledge) : ''}
+          ${cap('Следующие пропущенные платежи считаем такими же. Дата выдачи и сумма — из договора.')}</div>
+        ${footnote('Расчёты примерные')}`;
+    }
+    const scr = {
+      html: body(), backTo: '#/card/' + encodeURIComponent(loan.id),
+      bind(el) {
+        const upd = () => { $('#pen-results', el).innerHTML = results(); bindSeg(); };
+        const bindSeg = () => $$('[data-seg="payIn"]', el).forEach((b) => b.addEventListener('click', () => { st.payIn = Number(b.dataset.val); upd(); }));
+        const map = { 'pn-date': 'missedDate', 'pn-amount': 'amount', 'pn-rate': 'userRate', 'pn-sum': 'issueSum', 'pn-issue': 'issueDate' };
+        Object.keys(map).forEach((fid) => { const inp = $('#' + fid, el); inp.addEventListener('input', () => { st[map[fid]] = inp.value; upd(); }); });
+        const pl = $('#pn-pledge', el);
+        if (pl) pl.addEventListener('change', () => {
+          st.pledge = pl.value; upd();
+          // Залог сохраняется в кредите (экран 5б, решение PO 3А).
+          const l = data.loans.find((x) => x.id === loan.id);
+          if (l && l.pledge !== st.pledge) { l.pledge = st.pledge; persist(); }
+        });
+        bindSeg();
+      },
+    };
+    return scr;
+  }
+
+  // ---------- «О расчётах» и «Нормы РК и источники» (как в iPhone) ----------
+  const textCard = (title, text, source) => `<div class="card tight"><div class="section">${esc(title)}</div><p class="m0 small-text">${esc(text)}</p>${source ? cap('Источник: ' + source) : ''}</div>`;
+  function aboutScreen() {
+    return {
+      backTo: '#/more',
+      html: `${top('О расчётах', { back: true })}
+        ${textCard('Как считаем', 'Расчёты ориентировочные и не являются решением банка. Параметры кредитов вводите вы; приложение не знает тарифов банков и не оценивает вероятность одобрения.')}
+        ${textCard('Предел платежа', 'Предел платежа по новому кредиту — меньшее из свободных денег в бюджете и 50% официального дохода минус текущие платежи (норма Нацбанка).')}
+        ${textCard('Предел 50% (КДН)', 'Исключения из предела 50%: займы в системе жилстройсбережений (Отбасы банк) — до 31.12.2029; автокредиты под залог авто: новое авто; авто до 3 лет при взносе от 30%; авто с пробегом при взносе от 50% — до 31.12.2027 (изменения в постановление НБРК от 25.08.2025 № 52; по данным СМИ).')}
+        ${textCard('Досрочное погашение', 'В дату платежа досрочка идёт вместе с обычным платежом; в другой день проценты считаются по дням. Можно сократить срок или уменьшить платёж, если банк это разрешает.')}
+        ${textCard('Пени', 'Оценка пени при просрочке: в первые 90 дней — до 0,5% от просроченного платежа в день, дальше — до 0,03%. За каждый год договора — не больше 10% суммы кредита. Проценты по договору за дни просрочки начисляются сверху.')}
+        ${textCard('Кредитная карта', 'Для нормы 50% банк считает платёж по карте как 10% долга (постановление НБРК № 92 от 31.07.2026; по данным СМИ). Проценты за прошлые дни льготного периода считаются оценочно; новые покупки не учитываются.')}
+        ${textCard('Ваши данные', 'Данные хранятся только в этом браузере на этом телефоне и никуда не отправляются.')}`,
+    };
+  }
+  function normsScreen() {
+    return {
+      backTo: '#/more',
+      html: `${top('Нормы РК и источники', { back: true })}
+        ${cap('Сверено в ноябре 2026 года. Нормы меняются: числа обновляются с новой версией приложения. Проверяйте условия в своём банке.')}
+        ${textCard('Предел 50% дохода (КДН)', 'Платежи по всем кредитам — не больше 50% официального дохода (средний за 6 месяцев). Исключения — в разделе «О расчётах».', 'Постановление Правления НБРК от 25.08.2025 № 52 (с изменениями от 31.07.2026)')}
+        ${textCard(`МРП ${MRP_YEAR} года`, Fmt.money(MRP), `Закон о республиканском бюджете на ${MRP_YEAR} год`)}
+        ${textCard('Беззалоговый потребительский заём', `Не больше ${Fmt.number(new D(2200))} МРП (${Fmt.money(UNSECURED_MAX)}) и не дольше ${UNSECURED_MONTHS / 12} лет.`, 'Требование АРРФР от 27.07.2026')}
+        ${textCard('Предельная ГЭСВ', 'Беззалоговые займы — 46%, залоговые — 35%. Ипотека — 25% до 31.12.2026; с 01.01.2027 — 20% при первоначальном взносе от 30%, 25% при меньшем взносе (по данным СМИ). Приложение показывает ГЭСВ оценочно и не сравнивает её с пределом.', 'Совместное постановление НБРК и АРРФР от 29.04.2026; постановление АРРФР № 101 и НБРК № 79 от 30.06.2026')}
+        ${textCard('Досрочное погашение', 'Банк не вправе брать с физического лица комиссию или неустойку за досрочное погашение. Вознаграждение — только за фактические дни пользования.', 'Закон РК «О банках и банковской деятельности» от 16.01.2026 № 258-VIII, ст. 53 п. 7, ст. 57 п. 2')}`,
     };
   }
 

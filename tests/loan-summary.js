@@ -30,5 +30,14 @@ check('S6', { ...u1, monthlyExtra: d(3000) }, t, { balance: '5294559.30', estima
 check('S7', { ...u1, missedPayment: new Day(2026, 12, 5) }, new Day(2027, 1, 10), { balance: '5294559.30', estimated: true, payment: '158963.30', next: '2026-12-05', left: 49, overpay: '2494642.62' });
 check('S8', { amount: d(1200000), months: 24, type: 'diff', rate: d('0.20'), balance: d(600000), asOf: t, monthlyExtra: C.ZERO }, t,
   { balance: '600000', estimated: false, payment: '60000.00', next: '2026-12-23', left: 12, overpay: '65000.00' });
-console.log(`Сводка кредита (S1–S8): проверено ${n} примеров, расхождений полей: ${fails}`);
+// Досрочка 500 000 ₸ 05.01.2027 (экран 5 макета), как testPrepayEffect в iPhone.
+function eq(name, got, want) { n += 1; if (String(got) !== String(want)) { fails += 1; console.log(`РАСХОЖДЕНИЕ ${name}: ожидалось ${want}, получено ${got}`); } }
+const term = C.prepayEffect(bb, t, d(500000), new Day(2027, 1, 5), 'term');
+eq('P-term.saved', term.interestSaved.toFixed(2), '519502.93'); eq('P-term.last', term.newLastDate, '2030-05-05'); eq('P-term.shorter', term.monthsShorter, 6);
+const pay = C.prepayEffect(bb, t, d(500000), new Day(2027, 1, 5), 'payment');
+eq('P-pay.saved', pay.interestSaved.toFixed(2), '219880.01'); eq('P-pay.last', pay.newLastDate, '2030-11-05'); eq('P-pay.payment', pay.newPayment.toFixed(2), '136502.25');
+const mid = C.prepayEffect(bb, t, d(500000), new Day(2027, 1, 20), 'payment');
+eq('P-mid.payment', mid.newPayment.toFixed(2), '136133.24');
+let threw = false; try { C.prepayEffect(bb, t, d(500000), t, 'term'); } catch (e) { threw = true; } eq('P-today.throws', threw, true);
+console.log(`Сводка кредита (S1–S8) и досрочка: проверено ${n} проверок, расхождений полей: ${fails}`);
 process.exit(fails ? 1 : 0);

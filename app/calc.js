@@ -565,11 +565,93 @@
       nextDate: null, monthsLeft: 0, overpayLeft: ZERO }, rows: [], today, overpayTotal: total, overpayTotalApprox: true, lastDate: null, apr: null };
   }
 
+
+  /** Разовое досрочное погашение введённого кредита (экран 5, п. 10): экономия, новый срок или платёж. */
+  function prepayEffect(x, today, amount, date, mode) {
+    if (!amount.gt(0)) throw new CalcError('сумма досрочки должна быть больше нуля');
+    const base = loanPlan(x, today);
+    if (!date.gt(base.today)) throw new CalcError('дата досрочки должна быть позже сегодня');
+    if (!base.lastDate || date.gt(base.lastDate)) throw new CalcError('дата досрочки позже конца кредита');
+    const nw = loanPlan(x, today, { date, amount, mode });
+    const interestOf = (p) => sum(p.rows, (r) => r.interest);
+    const after = nw.rows.filter((r) => r.date.gt(date));
+    const onPayDate = base.rows.some((r) => r.date.eq(date));
+    const newPayment = onPayDate || after.length < 2 ? (after.length ? after[0].payment : null) : after[1].payment;
+    return { interestSaved: interestOf(base).minus(interestOf(nw)), newLastDate: nw.lastDate, monthsShorter: base.rows.length - nw.rows.length,
+      newPayment, rows: nw.rows.filter((r) => r.date.gt(nw.today)) };
+  }
+
+  // ---------- Кредитная карта (п. 18) и пеня (п. 19) ----------
+  /** Погашение карты фиксированным платежом (п. 18.3): проценты «ставка / 12», новых покупок нет. */
+  function cardPayoff(debt, i, pay, horizon) {
+    let o = debt, total = ZERO;
+    for (let m = 1; m <= Math.max(1, horizon || 360); m++) {
+      const inter = r2(o.times(i).div(12));
+      total = total.plus(inter);
+      if (pay.gte(o.plus(inter))) return { months: m, interest: total, lastPayment: o.plus(inter) };
+      o = o.plus(inter).minus(pay);
+    }
+    return { months: null, interest: null, lastPayment: null };
+  }
+  /** Платёж карты для нормы 50%: 10% долга (п. 18.5). */
+  function cardKdn(debt) { return r2(debt.times('0.10')); }
+  /** Льготный период, схема 2 (п. 18.6.4): проценты за (start; end] по остаткам дней, 365/366. */
+  function graceRetro(debt, i, start, end, payments) {
+    let o = debt, total = ZERO, d = start;
+    const pays = new Map();
+    for (const p of payments) pays.set(p.date.ord, p.amount);
+    while (d.lt(end)) {
+      d = d.addDays(1);
+      total = total.plus(o.times(i).div(yearLength(d.year)));
+      o = o.minus(pays.get(d.ord) || ZERO);
+    }
+    return r2(total);
+  }
+  const PEN_R1 = new D('0.005'), PEN_R2 = new D('0.0003'), PEN_CAP = new D('0.10');
+  /** Пропущенные платежи: первый и все следующие по графику с датой раньше даты оплаты (п. 19.2.2). */
+  function missedPayments(firstDue, amounts, payDate, payDay) {
+    const out = [];
+    for (let k = 0; k < amounts.length; k++) {
+      const due = firstDue.addMonths(k, payDay == null ? firstDue.day : payDay);
+      if (due.ge(payDate)) break;
+      out.push({ date: due, amount: amounts[k] });
+    }
+    return out;
+  }
+  /**
+   * Пеня (п. 19). stopDays: 90, 180 или null (без остановки). userRate — доля в день из договора. null — просрочки нет.
+   */
+  function penalty(missed, payDate, s, issueDate, stopDays, userRate) {
+    if (stopDays === undefined) stopDays = 90;
+    if (!missed.length) return null;
+    const first = missed.map((m) => m.date).reduce((a, b) => (b.lt(a) ? b : a));
+    if (userRate != null && !(userRate.gt(0) && userRate.lte(PEN_R1))) throw new CalcError('ставка пени: доля от 0 до 0.005');
+    if (!s.gt(0) || missed.some((m) => !m.amount.gt(0))) throw new CalcError('суммы должны быть > 0');
+    if (issueDate.gt(first)) throw new CalcError('дата выдачи позже даты платежа');
+    const r1 = userRate != null ? dmin(userRate, PEN_R1) : PEN_R1;
+    const r2_ = userRate != null ? dmin(userRate, PEN_R2) : PEN_R2;
+    const lastDay = stopDays == null ? payDate : dayMin(payDate, first.addDays(stopDays));
+    const byYear = new Map();
+    let y = 0;
+    for (let day = first.addDays(1); day.le(lastDay); day = day.addDays(1)) {
+      let acc = ZERO;
+      for (const m of missed) { const late = day.minus(m.date); if (late >= 1) acc = acc.plus(m.amount.times(late <= 90 ? r1 : r2_)); }
+      y = 0;
+      while (issueDate.addMonths(12 * (y + 1), issueDate.day).le(day)) y += 1;
+      byYear.set(y, (byYear.get(y) || ZERO).plus(acc));
+    }
+    const cap = PEN_CAP.times(s);
+    const vals = [...byYear.values()];
+    return { total: r2(sum(vals, (v) => dmin(v, cap))), raw: r2(sum(vals)), limit: r2(cap.times(byYear.size)), lastDay,
+      stopped: payDate.gt(lastDay), payments: missed.filter((m) => m.date.lt(lastDay)).length };
+  }
+
   const api = {
     D, ZERO, ONE, dec, r2, decRound, floorTenge, parseDec, Day, daysIn, CalcError,
     interest, annuity, annuityReverse, diffReverse, termByPayment, exactAnnuity, schedule, totals, detect,
     planner, planRaise, load, collateral, apr, newLoanDate, amountsByTerms,
-    rateByPayment, monthsBetween, contractStart, fromContract, conditionalRate, loanPlan,
+    rateByPayment, monthsBetween, contractStart, fromContract, conditionalRate, loanPlan, prepayEffect,
+    cardPayoff, cardKdn, graceRetro, missedPayments, penalty,
   };
   root.LoanCalc = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
