@@ -183,3 +183,7 @@ table.grid .r { text-align: right; padding-right: 0; }
 .t56 { width: 56px; height: 56px; }
 .danger-text { color: var(--danger); }
 .accent-text { color: var(--accent); font-size: 26px; }
+.test-date { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 6px 10px; font-size: 12px; text-align: center; }
+#notice { position: fixed; left: 16px; right: 16px; bottom: calc(var(--tabs-h) + 12px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto;
+  background: var(--text); color: #fff; border-radius: 14px; padding: 12px 14px; font-size: 14px; z-index: 20; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#notice.show { opacity: 1; }

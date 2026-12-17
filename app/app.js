@@ -70,18 +70,35 @@
   // ---------- Хранилище: только этот браузер ----------
   const KEY = 'loan-advisor-web-v1';
   const emptyData = () => ({ schemaVersion: 1, welcomeSeen: false, budget: null, loans: [], plan: { prepays: [], main: null, modes: {} } });
+  // storageOk = false — сохранённые данные не прочитались (повреждены или от более новой версии): поверх не пишем,
+  // пока человек сам не удалит их в «Ещё» (как в iPhone, Store.swift).
   let storageOk = true;
   function readData() {
+    let raw;
+    try { raw = localStorage.getItem(KEY); } catch (err) { return emptyData(); }
+    if (!raw) return emptyData();
     try {
-      const raw = localStorage.getItem(KEY);
-      if (!raw) return emptyData();
       const d = JSON.parse(raw), e = emptyData();
-      return { ...e, ...d, loans: Array.isArray(d.loans) ? d.loans : [], plan: { ...e.plan, ...(d.plan || {}) } };
+      if (!d || typeof d !== 'object' || !(d.schemaVersion <= e.schemaVersion)) throw new Error('schema');
+      const plan = { ...e.plan, ...(d.plan && typeof d.plan === 'object' ? d.plan : {}) };
+      if (!Array.isArray(plan.prepays)) plan.prepays = [];
+      plan.prepays = plan.prepays.filter((p) => p && Day.iso(p.date) && C.parseDec(p.amount));
+      if (!plan.modes || typeof plan.modes !== 'object') plan.modes = {};
+      const loans = (Array.isArray(d.loans) ? d.loans : []).filter((l) => l && typeof l.id === 'string' && Day.iso(l.asOf) && C.parseDec(l.amount));
+      return { ...e, ...d, loans, plan };
     } catch (err) { storageOk = false; return emptyData(); }
   }
   let data = readData();
   function persist() {
-    try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch (err) { return false; }
+    if (!storageOk) { notice('Не сохранено: старые данные не читаются. Удалите их в «Ещё» → «Удалить все данные».'); return false; }
+    try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
+    catch (err) { notice('Не удалось сохранить: браузер не даёт записать данные (например, в приватном режиме).'); return false; }
+  }
+  function notice(text) {
+    let n = document.getElementById('notice');
+    if (!n) { n = document.createElement('div'); n.id = 'notice'; n.setAttribute('role', 'alert'); document.body.appendChild(n); }
+    n.textContent = text; n.className = 'show';
+    clearTimeout(notice.t); notice.t = setTimeout(() => { n.className = ''; }, 5000);
   }
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2));
   const money = (s) => (s == null ? null : C.parseDec(s));
@@ -201,11 +218,11 @@
     o = o || {};
     const type = o.type || 'text';
     const mode = o.mode ? ` inputmode="${o.mode}"` : '';
-    return `<label class="field"><span>${esc(title)}</span><input id="${id}" name="${id}" type="${type}"${mode} value="${esc(value)}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ''}${o.disabled ? ' disabled' : ''} autocomplete="off"${type === 'text' && o.mode ? ' enterkeyhint="done"' : ''}>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>`;
+    return `<label class="field"><span>${esc(title)}</span><input id="${esc(id)}" name="${esc(id)}" type="${type}"${mode} value="${esc(value)}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ''}${o.disabled ? ' disabled' : ''} autocomplete="off"${type === 'text' && o.mode ? ' enterkeyhint="done"' : ''}>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label>`;
   }
   const seg = (name, options, value) => `<div class="seg" role="group">${options.map(([v, l]) => `<button type="button" data-seg="${name}" data-val="${esc(v)}" class="${String(v) === String(value) ? 'on' : ''}" aria-pressed="${String(v) === String(value)}">${esc(l)}</button>`).join('')}</div>`;
-  const select = (id, title, options, value) => `<label class="field"><span>${esc(title)}</span><select id="${id}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
-  const check = (id, title, on) => `<label class="check"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>${esc(title)}</span></label>`;
+  const select = (id, title, options, value) => `<label class="field"><span>${esc(title)}</span><select id="${esc(id)}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(value) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const check = (id, title, on) => `<label class="check"><input type="checkbox" id="${esc(id)}"${on ? ' checked' : ''}><span>${esc(title)}</span></label>`;
   const errorsBox = (errs) => (errs && errs.length ? `<div class="errors">${errs.map((e) => `<p>${esc(e)}</p>`).join('')}</div>` : '');
   const numMode = 'numeric', decMode = 'decimal';
 
@@ -224,6 +241,13 @@
   }
 
   function render() {
+    try { route(); } catch (err) {
+      console.error(err);
+      tabs.classList.remove('hidden'); renderTabs('#/more');
+      screen.innerHTML = `${top('Что-то пошло не так')}<div class="card">${cap('Не получилось показать экран. Попробуйте другой раздел или удалите данные в «Ещё».')}</div>`;
+    }
+  }
+  function route() {
     const h = location.hash || '';
     if (!data.welcomeSeen && !h.startsWith('#/more')) return show(welcomeScreen(), null);
     const parts = h.replace(/^#\/?/, '').split('/');
@@ -241,7 +265,9 @@
   function show(s, tab) {
     if (current && current.destroy) current.destroy();
     current = s;
-    screen.innerHTML = s.html;
+    screen.innerHTML = (TODAY_OVERRIDE ? `<div class="test-date">Проверочный режим: «сегодня» = ${Fmt.date(TODAY_OVERRIDE)}</div>` : '')
+      + (!storageOk ? warnBox('Данные не прочитались', 'Сохранённые данные повреждены или записаны другой версией. Мы их не трогаем. Чтобы начать заново, откройте «Ещё» → «Удалить все данные».') : '')
+      + s.html;
     if (tab) { tabs.classList.remove('hidden'); renderTabs(tab); } else tabs.classList.add('hidden');
     if (s.bind) s.bind(screen);
     window.scrollTo(0, 0);
@@ -990,11 +1016,11 @@
           rerender();
         }));
         const bindInput = (id, key, after) => { const inp = $('#' + id, el); if (inp) inp.addEventListener('input', () => { c[key] = inp.value; if (after) after(); refresh(); }); };
-        bindInput('n-payment', 'payment', () => {
-          const was = c.paymentManual; c.paymentManual = true;
-          if (!was) { const f = $('#n-fields', el); const pos = $('#n-payment', el).selectionStart; f.innerHTML = fields(); bindFields(); const p = $('#n-payment', el); p.focus(); try { p.setSelectionRange(pos, pos); } catch (e) { /* */ } }
-        });
         function bindFields() {
+          bindInput('n-payment', 'payment', () => {
+            const was = c.paymentManual; c.paymentManual = true;
+            if (!was) { const f = $('#n-fields', el); const pos = $('#n-payment', el).selectionStart; f.innerHTML = fields(); bindFields(); const p = $('#n-payment', el); p.focus(); try { p.setSelectionRange(pos, pos); } catch (e) { /* */ } }
+          });
           bindInput('n-price', 'price'); bindInput('n-amount', 'amount'); bindInput('n-rate', 'rate'); bindInput('n-term', 'term'); bindInput('n-down', 'down');
           const pl = $('#n-pledge', el); if (pl) pl.addEventListener('change', () => { c.pledge = pl.value; if (!c.paymentManual) c.payment = limit().gt(0) ? Fmt.number(limit()) : ''; rerender(); });
           const k = $('#n-kdn', el); if (k) k.addEventListener('change', () => { c.ignoreKdn = k.checked; if (!c.paymentManual) c.payment = limit().gt(0) ? Fmt.number(limit()) : ''; rerender(); });
@@ -1023,6 +1049,7 @@
           ${cap('Это пробная веб-версия для знакомства. Кредитная карта, досрочка по одному кредиту и пени будут в следующей версии.')}</div>
         <div class="card"><div class="section">Данные</div>
           ${cap('Хранятся только в этом браузере на этом телефоне и никуда не отправляются. Если очистить данные браузера, они удалятся.')}
+          ${cap('На iPhone Safari может сам стереть данные сайта, если им долго не пользоваться. Добавьте страницу на главный экран — так надёжнее.', 'warn')}
           <button class="list-item" id="example"><span>Заполнить примером</span><span class="chev">›</span></button>
           <a class="list-item" href="../privacy/"><span>Политика конфиденциальности</span><span class="chev">›</span></a>
           <a class="list-item" href="../"><span>Поддержка</span><span class="chev">›</span></a>
@@ -1036,7 +1063,7 @@
         $('#wipe', el).addEventListener('click', () => {
           if (!window.confirm('Удалить все данные? Кредиты, бюджет и план будут стёрты с телефона. Отменить нельзя.')) return;
           try { localStorage.removeItem(KEY); } catch (e) { /* */ }
-          data = emptyData(); newLoanState = null; go('#/loans');
+          data = emptyData(); storageOk = true; newLoanState = null; go('#/loans');
         });
       },
     };

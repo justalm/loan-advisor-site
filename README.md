@@ -15,5 +15,6 @@
 - `app/app.js` — экраны, `app/app.css` — оформление, `app/manifest.webmanifest` — значок «на главный экран».
 - Проверка расчётов:
   - `node tests/run-cases.js ../loan-advisor-spec/concept/v1-test-cases.json` — общий файл контрольных примеров;
-  - `node tests/loan-summary.js` — сводка введённого кредита (S1–S8 из тестов iPhone).
-- Для проверки на нужную дату: `app/?today=ГГГГ-ММ-ДД`.
+  - `node tests/loan-summary.js` — сводка введённого кредита (S1–S8 из тестов iPhone);
+  - `node tests/smoke.js http://localhost:8765/app/` — экраны в браузере (нужен Playwright; сайт отдать через `python3 -m http.server 8765`).
+- Для проверки на нужную дату: `app/?today=ГГГГ-ММ-ДД` (на экране тогда видна плашка «Проверочный режим»).
