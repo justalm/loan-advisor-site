@@ -3,26 +3,130 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Кредитный помощник — поддержка</title>
+<title>Кредитный помощник — план погашения кредитов</title>
+<meta name="claude:search" content="Страница приложения «Кредитный помощник»: иконка, описание, возможности, снимки экранов, частые вопросы и контакт поддержки. Похоже на страницу приложения в App Store. Сиреневые цвета, светлая и тёмная тема.">
+<meta name="description" content="План погашения кредитов, досрочное погашение и расчёт нового кредита. Для Казахстана, в тенге. Без регистрации, данные только на телефоне.">
+<link rel="icon" href="app/icons/icon-192.png">
+<link rel="apple-touch-icon" href="app/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Кредитный помощник</h1>
-<p class="muted">Приложение для iPhone: план погашения кредитов, досрочное погашение и расчёт нового кредита. Для Казахстана, в тенге.</p>
 
-<div class="card">
-<h2 style="margin-top:0">Поддержка и обратная связь</h2>
-<p>Нашли ошибку в расчёте или есть вопрос? Напишите на <a href="mailto:fear.hq@icloud.com">fear.hq@icloud.com</a>.</p>
-<p>В письме не указывайте номера договоров, карт и другие личные данные: для ответа они не нужны.</p>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="app/icons/icon-192.png" alt="">Кредитный помощник</a>
+    <nav>
+      <a class="opt" href="#features">Возможности</a>
+      <a class="opt" href="#faq">Вопросы</a>
+      <a href="#support">Поддержка</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <img class="icon" src="app/icons/icon-512.png" alt="Иконка приложения">
+      <h1>Кредитный помощник</h1>
+      <p>Приложение для iPhone: план погашения кредитов, досрочное погашение и расчёт нового кредита. Для Казахстана, в тенге.</p>
+      <div class="btns">
+        <a class="btn" href="app/">Открыть в браузере
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <span class="note">Работает на телефоне и компьютере</span>
+      </div>
+      <ul class="ticks">
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Без регистрации</li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Данные только у вас</li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Без рекламы</li>
+      </ul>
+    </div>
+    <div class="phones">
+      <img class="phone" src="img/plan.jpg" alt="Экран «План погашения»">
+      <img class="phone" src="img/loans.jpg" alt="Экран «Мои кредиты»">
+    </div>
+  </div>
 </div>
 
-<h2>Частые вопросы</h2>
-<p><b>Где хранятся мои данные?</b><br>Только на вашем телефоне. Приложение работает без регистрации и никуда их не передаёт.</p>
-<p><b>Как удалить данные?</b><br>В приложении: «Ещё» → «Удалить все данные». Или удалите приложение с телефона.</p>
-<p><b>Перенесутся ли данные на новый телефон?</b><br>Нет, резервной копии нет. Перед сменой телефона перепишите кредиты или сохраните графики из банка.</p>
-<p><b>Это решение банка?</b><br>Нет. Расчёты ориентировочные. Приложение не выдаёт кредиты, не знает тарифов банков и не оценивает вероятность одобрения. Точные суммы уточняйте в своём банке.</p>
+<main>
+<section id="features">
+  <div class="wrap">
+    <h2>Что умеет приложение</h2>
+    <p class="lead">Введите свои кредиты один раз — и сразу видно, сколько вы платите, когда закончатся долги и как выплатить их быстрее.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></div>
+        <h3>Мои кредиты</h3>
+        <p>Все кредиты в одном месте: общий остаток долга, платёж в месяц и какая это доля от дохода.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg></div>
+        <h3>План погашения</h3>
+        <p>Сравните варианты: без доплат, сначала дорогие, сначала маленькие или свой выбор. Видно срок, переплату и экономию.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M7.5 12h9"/></svg></div>
+        <h3>Досрочное погашение</h3>
+        <p>Разовые доплаты и доплаты каждый месяц. Выберите: короче срок или меньше платёж.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7.5h7M8.5 12h1M12 12h1M15 12h.5M8.5 16h1M12 16h1M15 16h.5"/></svg></div>
+        <h3>Новый кредит</h3>
+        <p>Какую сумму можно взять при удобном платеже, какой будет платёж за нужную сумму и когда новый кредит станет доступен.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
-<p><a href="privacy/">Политика конфиденциальности</a></p>
-<footer>© 2026 Кредитный помощник</footer>
+<section id="screens" style="padding-top:0">
+  <div class="wrap">
+    <h2>Как это выглядит</h2>
+    <p class="lead">Снимки экранов с примером данных.</p>
+    <div class="shots">
+      <figure><img src="img/loans.jpg" alt="Экран «Мои кредиты»" loading="lazy"><figcaption>Мои кредиты</figcaption></figure>
+      <figure><img src="img/plan.jpg" alt="Экран «План погашения»" loading="lazy"><figcaption>План погашения</figcaption></figure>
+      <figure><img src="img/newloan.jpg" alt="Экран «Новый кредит»" loading="lazy"><figcaption>Новый кредит</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="faq" style="padding-top:0">
+  <div class="wrap">
+    <h2>Частые вопросы</h2>
+    <p class="lead">Коротко о данных и расчётах.</p>
+    <div class="faq">
+      <details open><summary>Где хранятся мои данные?</summary>
+        <p>Только на вашем телефоне. Приложение работает без регистрации и никуда их не передаёт.</p></details>
+      <details><summary>Как удалить данные?</summary>
+        <p>В приложении: «Ещё» → «Удалить все данные». Или удалите приложение с телефона.</p></details>
+      <details><summary>Перенесутся ли данные на новый телефон?</summary>
+        <p>Нет, резервной копии нет. Перед сменой телефона перепишите кредиты или сохраните графики из банка.</p></details>
+      <details><summary>Это решение банка?</summary>
+        <p>Нет. Расчёты ориентировочные. Приложение не выдаёт кредиты, не знает тарифов банков и не оценивает вероятность одобрения. Точные суммы уточняйте в своём банке.</p></details>
+    </div>
+  </div>
+</section>
+
+<section id="support" style="padding-top:0">
+  <div class="wrap">
+    <div class="support">
+      <div>
+        <h2>Поддержка и обратная связь</h2>
+        <p>Нашли ошибку в расчёте или есть вопрос? Напишите нам. В письме не указывайте номера договоров, карт и другие личные данные: для ответа они не нужны.</p>
+      </div>
+      <a class="mail" href="mailto:fear.hq@icloud.com">fear.hq@icloud.com</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="sp">© 2026 Кредитный помощник</span>
+    <a href="privacy/">Политика конфиденциальности</a>
+    <a href="app/">Открыть в браузере</a>
+    <a href="#support">Поддержка</a>
+  </div>
+</footer>
+
 </body>
 </html>
